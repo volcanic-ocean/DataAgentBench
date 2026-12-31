@@ -167,7 +167,7 @@
   {
     "dataset": "pancancer_atlas",
     "queryId": "query1",
-    "text": "For LGG patients, compute the average log10-transformed expression of the IGF2 gene across different histology types. Only include patients with valid IGF2 expression values and histology annotations that are not enclosed in square brackets. Report the final average values with at least four decimal places of precision."
+    "text": "For LGG patients, compute the average log10-transformed expression of the IGF2 gene for each ICD-O-3 histology code. Only include patients with valid IGF2 expression values and histology annotations that are not enclosed in square brackets. Report the final average values with at least four decimal places of precision."
   },
   {
     "dataset": "pancancer_atlas",

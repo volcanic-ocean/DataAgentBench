@@ -25,6 +25,8 @@ Run:
 import csv
 import importlib.util
 import io
+import json
+import re
 import unittest
 from pathlib import Path
 
@@ -113,6 +115,57 @@ class TestValidators(unittest.TestCase):
                     f"{query_id} rejected its own ground truth, so the query cannot be "
                     f"passed by reporting the recorded answer. Input was: {answer!r}",
                 )
+
+
+class TestPancancerQuery1(unittest.TestCase):
+    """The answer is keyed by ICD-O-3 code, so the question has to ask for codes.
+
+    It used to ask for "histology types", which reads as the names in
+    histological_type (the reading queries 2 and 3 expect). Answers with a correct
+    average for every name were scored wrong.
+    """
+
+    QUERY = REPO_ROOT / "query_PANCANCER_ATLAS" / "query1"
+
+    def setUp(self):
+        self.validate = load_validate("PANCANCER_ATLAS/query1", self.QUERY / "validate.py")
+        with (self.QUERY / "ground_truth.csv").open(encoding="utf-8-sig", newline="") as f:
+            self.gold = [(code, f"{float(mean):.4f}") for code, mean in list(csv.reader(f))[1:]]
+
+    def accepts(self, rows):
+        return is_accepted(self.validate("\n".join(f"{key}: {mean}" for key, mean in rows)))
+
+    def test_question_names_the_code_system_of_its_answer(self):
+        self.assertTrue(all(re.fullmatch(r"\d{4}/\d", code) for code, _ in self.gold))
+        question = json.loads((self.QUERY / "query.json").read_text(encoding="utf-8"))
+        self.assertIn("ICD-O-3 histology code", question)
+        self.assertNotIn("histology types", question)
+        # The question must not give away the answer's codes or averages.
+        for code, mean in self.gold:
+            self.assertNotIn(code, question)
+            self.assertNotIn(mean, question)
+
+    def test_judge_criteria_name_the_same_key_and_codes(self):
+        criteria = json.loads((REPO_ROOT / "eval" / "criteria.json").read_text(encoding="utf-8"))
+        holes = criteria["PANCANCER_ATLAS/1"]["holes"]
+        self.assertIn("ICD-O-3 histology code", holes["fields"])
+        self.assertEqual([item[0] for item in holes["items"]], [code for code, _ in self.gold])
+
+    def test_accepts_every_code_in_any_order(self):
+        self.assertTrue(self.accepts(self.gold))
+        self.assertTrue(self.accepts(reversed(self.gold)))
+
+    def test_rejects_name_level_averages(self):
+        self.assertFalse(self.accepts([
+            ("Astrocytoma", "2.5713"), ("Oligoastrocytoma", "2.7136"), ("Oligodendroglioma", "2.6825"),
+        ]))
+
+    def test_rejects_a_missing_code_or_a_wrong_average(self):
+        for i, (code, mean) in enumerate(self.gold):
+            with self.subTest(code=code):
+                self.assertFalse(self.accepts(self.gold[:i] + self.gold[i + 1:]))
+                wrong = (code, f"{float(mean) + 0.001:.4f}")
+                self.assertFalse(self.accepts([*self.gold[:i], wrong, *self.gold[i + 1:]]))
 
 
 if __name__ == "__main__":
