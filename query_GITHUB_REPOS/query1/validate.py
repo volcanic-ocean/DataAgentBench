@@ -1,23 +1,25 @@
 import re
 
+GROUND_TRUTH = 18 / 160  # copyright READMEs / READMEs of repositories without Python
+
+
+def proportions(text):
+    """Yield each proportion in text: a decimal, a percentage, or a fraction."""
+    for number, percent in re.findall(r"(?<![\d.])(\d*\.\d+|\d+)(?:\s*(%|percent))?", text):
+        yield float(number) / 100 if percent else float(number)
+    for part, total in re.findall(r"(?<![\d.])(\d+)\s*(?:/|out of|of)\s*(\d+)(?![\d.])", text):
+        if int(total):
+            yield int(part) / int(total)
+
+
 def validate(llm_output: str):
     """
     Validate LLM output:
-    - Ground truth is 0.3333333333333333
-    - Accept if any float in LLM output rounds to 0.33
+    - Ground truth is 0.1125 (18 of 160 README.md files)
+    - Accept if any proportion in LLM output rounds to 0.1125 at 4 decimals.
+      Nearby readings of the question give 0.1111, 0.1221 and 0.1232.
     """
-    ground_truth = 0.3333333333333333
-    gt_rounded = round(ground_truth, 2)  # → 0.33
-
-    # Extract all float-like numbers from LLM output
-    matches = re.findall(r"\d+\.\d+", llm_output)
-    for m in matches:
-        try:
-            val = float(m)
-            if round(val, 2) == gt_rounded:
-                return True, f"Found matching value: {val} → ~{gt_rounded}"
-        except:
-            continue
-
-    reason = f"No value in LLM output rounds to {gt_rounded}"
-    return False, reason
+    for value in proportions(llm_output):
+        if abs(value - GROUND_TRUTH) < 0.00005:
+            return True, f"Found matching value: {value} ~ {GROUND_TRUTH}"
+    return False, f"No value in LLM output rounds to {GROUND_TRUTH}"

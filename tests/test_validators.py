@@ -25,6 +25,8 @@ Run:
 import csv
 import importlib.util
 import io
+import json
+import re
 import unittest
 from pathlib import Path
 
@@ -113,6 +115,53 @@ class TestValidators(unittest.TestCase):
                     f"{query_id} rejected its own ground truth, so the query cannot be "
                     f"passed by reporting the recorded answer. Input was: {answer!r}",
                 )
+
+
+class TestGithubReposQuery1(unittest.TestCase):
+    """The answer covers every README.md in contents, not only those also in files.
+
+    It used to be 1 of 3: files and contents are separate samples that share few
+    file ids, and joining them dropped almost every README.
+    """
+
+    QUERY = REPO_ROOT / "query_GITHUB_REPOS" / "query1"
+
+    def setUp(self):
+        validate = load_validate("GITHUB_REPOS/query1", self.QUERY / "validate.py")
+        self.accepts = lambda answer: is_accepted(validate(answer))
+
+    def test_ground_truth_and_judge_range_agree(self):
+        with (self.QUERY / "ground_truth.csv").open(newline="") as f:
+            row = next(csv.DictReader(f))
+        proportion = float(row["proportion"])
+        self.assertEqual(proportion, int(row["copyright_readmes"]) / int(row["total_readmes"]))
+        criteria = json.loads((REPO_ROOT / "eval" / "criteria.json").read_text(encoding="utf-8"))
+        low, high = re.findall(r"\d+\.\d+", criteria["GITHUB_REPOS/1"]["holes"]["accepted_range"])
+        self.assertLessEqual(float(low), proportion)
+        self.assertLess(proportion, float(high))
+
+    def test_question_defines_what_counts(self):
+        question = json.loads((self.QUERY / "query.json").read_text(encoding="utf-8"))
+        for rule in ("contents table", "any folder", "any letter case", "no recorded languages", "four decimal"):
+            self.assertIn(rule, question)
+        self.assertNotIn("0.11", question)
+        self.assertNotIn("160", question)
+
+    def test_accepts_equivalent_forms(self):
+        for answer in ("0.1125", ".1125", "0.11250", "11.25%", "11.25 percent", "18/160", "18 of 160 files", "**0.1125** (18 of 160)"):
+            with self.subTest(answer=answer):
+                self.assertTrue(self.accepts(answer))
+
+    def test_rejects_other_readings(self):
+        for answer in (
+            "0.3333", "1/3",        # the old answer: only READMEs also in files
+            "0.1485", "0.1441",     # root folder only
+            "0.1111", "17/153",     # exact letter case only
+            "0.1232", "0.1221",     # leaves out repositories with no recorded languages
+            "0.1375", "0.11", "0.1135", "18", "160", "1125",
+        ):
+            with self.subTest(answer=answer):
+                self.assertFalse(self.accepts(answer))
 
 
 if __name__ == "__main__":

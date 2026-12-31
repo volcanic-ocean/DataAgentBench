@@ -2,7 +2,7 @@
   "GITHUB_REPOS/1": {
     "group": "single_number",
     "holes": {
-      "accepted_range": "in [0.325, 0.335)",
+      "accepted_range": "in [0.11245, 0.11255)",
       "data_type": "decimal number; a percentage or fraction must be converted to a decimal before judging"
     }
   },

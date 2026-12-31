@@ -1,1 +1,1 @@
-"Among repositories that do not use Python, what proportion of their README.md files include copyright information?"
+"Among repositories that do not use Python, what proportion of the README.md files in the contents table include copyright information? Count README.md files in any folder and in any letter case, and treat a repository with no recorded languages as not using Python. A file includes copyright information if its text contains the word \"copyright\" in any letter case. Report the proportion to at least four decimal places."
